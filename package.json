@@ -66,13 +66,6 @@
     "riskLevel": "low",
     "hasApprovalGates": true,
     "toolAccess": [],
-    "tools": [
-      {
-        "name": "brand_voice_text",
-        "module": "./cinatra/tools/brand-voice-text.mjs",
-        "embeddable": true
-      }
-    ],
     "ownerOrgId": null,
     "agentDependencies": {
       "@cinatra-ai/context-selection-agent": "^0.1.1"
