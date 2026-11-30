@@ -104,22 +104,24 @@ test("the brand-voice slot is declared only, so a parent can satisfy it", () => 
   assert.equal(oas.metadata.cinatra.packageName, PACKAGE, "the loader finds the slot's owner by package");
 });
 
-test("the read step takes the brand-voice pick by the slot's own input name, as text", () => {
+test("the brand-voice check takes the pick by the slot's own input name, as text", () => {
   // The loader feeds the pick to the step that takes `brandVoiceContextSlotBindings`
-  // (cinatra `docker/wayflow/context_subflow_injection.py`, `_consumer_edges_for_slot`).
-  // When a parent satisfies the slot, `_ensure_input` gives this flow's start node
-  // that input as a string, and the typed graph refuses an edge from a string into
-  // an array, so the read step takes it as a string. Run alone, the injected list
-  // step's array is cast to that string.
-  const input = (refs.read_brand_voice?.inputs ?? []).find((i) => i.title === "brandVoiceContextSlotBindings");
-  assert.ok(input, "the read step has no brand-voice input");
+  // (cinatra `docker/wayflow/context_subflow_injection.py`, `_consumer_edges_for_slot`:
+  // any executable node of the flow's own graph). When a parent satisfies the slot,
+  // `_ensure_input` gives this flow's start node that input as a string, and the
+  // typed graph refuses an edge from a string into an array, so the step takes it
+  // as a string. Run alone, the injected list step's array is cast to that string
+  // (the runtime's cast is a JSON dump). The step that takes it is the template
+  // step in front of the check; it reads nothing.
+  const input = (refs.brand_voice_wrap?.inputs ?? []).find((i) => i.title === "brandVoiceContextSlotBindings");
+  assert.ok(input, "the check's template step has no brand-voice input");
   assert.equal(input.type, "string");
   assert.equal(input.json_schema, undefined, "a string input carries no array schema");
   const takers = Object.entries(refs)
     .filter(([, c]) => c?.component_type !== "Flow")
     .filter(([, c]) => (c?.inputs ?? []).some((i) => i.title === "brandVoiceContextSlotBindings"))
     .map(([id]) => id);
-  assert.deepEqual(takers, ["read_brand_voice"], "only the read step takes the pick");
+  assert.deepEqual(takers, ["brand_voice_wrap"], "only the check's template step takes the pick");
   // Two slots: the loader refuses a bare `contextSlotBindings` input.
   for (const [id, c] of Object.entries(refs)) {
     if (c?.component_type === "Flow") continue;
@@ -140,24 +142,35 @@ test("the idea context still reaches the writing step from its own resolution st
   assert.match(refs.write.data.user, /\{\{ draftContextContextSlotBindings \}\}/);
 });
 
-test("the read step reads the picked brand voice's text through this pack's declared tool", () => {
-  // The pick names a stored artifact and carries none of its text, and reading an
-  // artifact's content is this pack's own job: the host's passthrough runs the
-  // tool this pack declares, `brand_voice_text`, with the content read bound to
-  // the run (cinatra `src/lib/extension-scoped-tools.ts`).
+test("the read step reads the picked brand voice's text through the host's content read, bound to the brand-voice type", () => {
+  // The pick names a stored artifact and carries none of its text. The flow's own
+  // check (test/brand-voice-steps.test.mjs) takes the one picked ref from it, and
+  // the host's own content read reads that ref's words: artifact_content_read,
+  // admitted by the run package's declared brand-voice dependency and bound to
+  // the brand-voice type (cinatra `src/lib/extension-scoped-tools.ts`,
+  // `runArtifactRead`). The package ships no code for it.
   const read = refs.read_brand_voice;
   assert.ok(read, "the flow has no read step");
   assert.equal(read.component_type, "ApiNode");
   assert.equal(read.url, "{{CINATRA_BASE_URL}}/api/agents/passthrough");
   assert.equal(read.http_method, "POST");
   assert.deepEqual(read.data, {
-    tool: "extension_tool",
-    input: { name: "brand_voice_text", input: { bindings: "{{ brandVoiceContextSlotBindings }}" } },
+    tool: "artifact_content_read",
+    input: {
+      artifactId: "{{ artifactId }}",
+      representationRevisionId: "{{ representationRevisionId }}",
+      objectType: "@cinatra-ai/brand-voice-artifact:guide",
+    },
     agent_run_id: "{{ cinatra_run_id }}",
   });
-  const out = read.outputs.find((o) => o.title === "brandVoiceText");
-  assert.ok(out, "the read step gives no brandVoiceText");
-  assert.equal(out.type, "string");
+  assert.deepEqual(
+    read.outputs.map((o) => [o.title, o.type]),
+    [
+      ["objectType", "string"],
+      ["text", "string"],
+      ["truncated", "boolean"],
+    ],
+  );
   assert.ok(
     oas.data_flow_connections.some(
       (e) =>
@@ -170,7 +183,7 @@ test("the read step reads the picked brand voice's text through this pack's decl
   );
 });
 
-test("the writing step writes from the brand voice's text, after it is read", () => {
+test("the writing step writes from the brand voice's text, after it is checked", () => {
   const titles = refs.write.inputs.map((i) => i.title);
   assert.ok(!titles.includes("brandVoiceContextSlotBindings"), "the write step still takes the references");
   const input = refs.write.inputs.find((i) => i.title === "brandVoiceText");
@@ -179,11 +192,11 @@ test("the writing step writes from the brand voice's text, after it is read", ()
   const edges = oas.data_flow_connections.filter((e) => e.destination_node.$component_ref === "write" && e.destination_input === "brandVoiceText");
   assert.deepEqual(
     edges.map((e) => [e.source_node.$component_ref, e.source_output]),
-    [["read_brand_voice", "brandVoiceText"]],
+    [["brand_voice_text", "brandVoiceText"]],
   );
   assert.match(refs.write.data.user, /\{\{ brandVoiceText \}\}/);
   assert.doesNotMatch(refs.write.data.user + refs.write.data.system, /brandVoiceContextSlotBindings/);
   const into = (id) => oas.control_flow_connections.filter((e) => e.to_node.$component_ref === id).map((e) => e.from_node.$component_ref);
-  assert.deepEqual(into("write"), ["read_brand_voice"], "the write step runs right after the read");
-  assert.deepEqual(into("read_brand_voice"), ["context_draftContext"], "the read runs after the step's own context");
+  assert.deepEqual(into("write"), ["brand_voice_text_branch"], "the write step runs right after the text's check");
+  assert.deepEqual(into("brand_voice_wrap"), ["context_draftContext"], "the check runs after the step's own context");
 });
