@@ -130,16 +130,71 @@ test("the brand-voice check takes the pick by the slot's own input name, as text
   }
 });
 
-test("the idea context still reaches the writing step from its own resolution step", () => {
-  const edge = oas.data_flow_connections.find(
-    (e) =>
-      e.source_node.$component_ref === "context_draftContext" &&
-      e.destination_node.$component_ref === "write",
+test("the idea slot is declared only too: core's loader puts its context step in front of the flow", () => {
+  // Neither slot carries a resolution subflow of its own: core injects both at mount,
+  // with the ids of its own grammar, so no marker and no copied subflow is in this file.
+  const markers = Object.values(refs).filter((c) =>
+    /-context-resolution-for-/.test(c?.metadata?.cinatra?.purpose ?? ""),
   );
-  assert.ok(edge, "the draftContext resolution no longer feeds the write step");
-  assert.equal(edge.source_output, "contextSlotBindings");
-  assert.equal(edge.destination_input, "draftContextContextSlotBindings");
+  assert.deepEqual(markers.map((c) => c.id), []);
+  for (const id of Object.keys(refs)) {
+    assert.doesNotMatch(id, /^(context_|context-.*-subflow$|ctx-)/, `${id} is a copy of core's context step`);
+  }
+  const slot = slots.find((s) => s.slotId === "draftContext");
+  assert.ok(slot, "no context slot `draftContext` is declared");
+  assert.equal(slot.selectionMode, "interactive");
+});
+
+test("the idea context still reaches the writing step, by the input the loader feeds", () => {
+  // The loader wires the injected step's `contextSlotBindings` output to the executable
+  // node that takes `<slotId>ContextSlotBindings` (two slots: the bare name is refused).
+  // Nothing in this file feeds that input: the injected step does.
+  const input = refs.write.inputs.find((i) => i.title === "draftContextContextSlotBindings");
+  assert.ok(input, "the write step takes no draftContext input");
+  // The port is a STRING, like the brand-voice check's: when a parent supplies the slot the loader
+  // gives this flow's start node the input as a string (`_ensure_input`) and wires it to this port,
+  // and the typed graph refuses an edge from a string into an array. Run alone, the injected step's
+  // array is cast to the string (the runtime's cast is a JSON dump), so one string port serves both roads.
+  assert.equal(input.type, "string");
+  assert.equal(input.json_schema, undefined, "a string input carries no array schema");
+  const feeding = oas.data_flow_connections.filter(
+    (e) => e.destination_node.$component_ref === "write" && e.destination_input === "draftContextContextSlotBindings",
+  );
+  assert.deepEqual(feeding, [], "the loader wires this input; an edge here would be refused as a double wiring");
   assert.match(refs.write.data.user, /\{\{ draftContextContextSlotBindings \}\}/);
+});
+
+test("every slot's consumer port is a string, so a parent can hand the slot down (the loader's input is a string)", () => {
+  // The loader's parent-satisfied road creates `<slotId>ContextSlotBindings` on the flow and its
+  // start node as a STRING and draws an edge from it to every executable node that takes that
+  // input; a consumer that declares anything but a string would be a refused edge (string -> array).
+  for (const slot of slots) {
+    const title = `${slot.slotId}ContextSlotBindings`;
+    const takers = Object.entries(refs)
+      .filter(([, c]) => c?.component_type !== "Flow")
+      .flatMap(([id, c]) => (c?.inputs ?? []).filter((i) => i.title === title).map((i) => [id, i.type, i.json_schema]));
+    assert.ok(takers.length > 0, `no step takes ${title}: the slot has no consumer`);
+    for (const [id, type, schema] of takers) {
+      assert.equal(type, "string", `${id} takes ${title} as ${type}`);
+      assert.equal(schema, undefined, `${id} takes ${title} with an array schema`);
+    }
+  }
+});
+
+test("the two context pauses keep their order: brand voice first, then the idea context", () => {
+  // The loader puts the injected context steps in front of the flow in the order the slots
+  // are DECLARED (cinatra `docker/wayflow/context_subflow_injection.py`, `_inject_into_definition`:
+  // `pending` keeps the declaration order and each step is chained after the one before).
+  // Before the idea slot's own copy went, the mounted run paused for the brand voice first
+  // (injected in front of the flow) and then for the idea context (the copy sat behind it).
+  // Declaring `brandVoice` first keeps exactly that order.
+  assert.deepEqual(
+    slots.map((s) => s.slotId),
+    ["brandVoice", "draftContext"],
+  );
+  // And the first step of the flow itself runs right after both pauses.
+  const fromStart = oas.control_flow_connections.filter((e) => e.from_node.$component_ref === "start");
+  assert.deepEqual(fromStart.map((e) => e.to_node.$component_ref), ["brand_voice_wrap"]);
 });
 
 test("the read step reads the picked brand voice's text through the host's content read, bound to the brand-voice type", () => {
@@ -198,5 +253,5 @@ test("the writing step writes from the brand voice's text, after it is checked",
   assert.doesNotMatch(refs.write.data.user + refs.write.data.system, /brandVoiceContextSlotBindings/);
   const into = (id) => oas.control_flow_connections.filter((e) => e.to_node.$component_ref === id).map((e) => e.from_node.$component_ref);
   assert.deepEqual(into("write"), ["brand_voice_text_branch"], "the write step runs right after the text's check");
-  assert.deepEqual(into("brand_voice_wrap"), ["context_draftContext"], "the check runs after the step's own context");
+  assert.deepEqual(into("brand_voice_wrap"), ["start"], "the check is the flow's first step; core's two context steps run in front of it");
 });
