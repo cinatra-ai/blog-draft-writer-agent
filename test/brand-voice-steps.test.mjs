@@ -35,7 +35,6 @@ const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const refs = oas.$referenced_components;
 
 const WORK = "write";
-const CONTEXT = "context_draftContext";
 
 const BRAND_VOICE = "@cinatra-ai/brand-voice-artifact";
 const BRAND_VOICE_TYPE = "@cinatra-ai/brand-voice-artifact:guide";
@@ -343,7 +342,8 @@ test("every branch has its edge, and every verdict the check does not name ends 
   }
   const into = (id) => oas.control_flow_connections.filter((e) => refOf(e.to_node) === id).map((e) => [refOf(e.from_node), e.from_branch]);
   assert.deepEqual(into("read_brand_voice"), [["brand_voice_branch", "pick"]], "the read runs only for one checked pick");
-  assert.deepEqual(into("brand_voice_wrap"), [[CONTEXT, undefined]]);
+  // The flow's own first step is the brand-voice check: both context steps are core's, put in front of it at mount.
+  assert.deepEqual(into("brand_voice_wrap"), [["start", undefined]]);
 });
 
 test("the closing sentences are the module's, one step each, and each ends the run", () => {
