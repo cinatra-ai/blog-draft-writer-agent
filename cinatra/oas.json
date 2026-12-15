@@ -1232,32 +1232,7 @@
         },
         {
           "title": "draftContextContextSlotBindings",
-          "type": "array",
-          "json_schema": {
-            "items": {
-              "type": "object",
-              "properties": {
-                "artifactId": {
-                  "type": "string"
-                },
-                "representationRevisionId": {
-                  "type": "string"
-                },
-                "semanticAssertionId": {
-                  "type": "string"
-                },
-                "extension": {
-                  "type": "string"
-                },
-                "sourceScope": {
-                  "type": "string"
-                },
-                "ownerId": {
-                  "type": "string"
-                }
-              }
-            }
-          }
+          "type": "string"
         },
         {
           "title": "brandVoiceText",

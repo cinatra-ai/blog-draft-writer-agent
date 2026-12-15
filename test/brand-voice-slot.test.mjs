@@ -151,11 +151,34 @@ test("the idea context still reaches the writing step, by the input the loader f
   // Nothing in this file feeds that input: the injected step does.
   const input = refs.write.inputs.find((i) => i.title === "draftContextContextSlotBindings");
   assert.ok(input, "the write step takes no draftContext input");
+  // The port is a STRING, like the brand-voice check's: when a parent supplies the slot the loader
+  // gives this flow's start node the input as a string (`_ensure_input`) and wires it to this port,
+  // and the typed graph refuses an edge from a string into an array. Run alone, the injected step's
+  // array is cast to the string (the runtime's cast is a JSON dump), so one string port serves both roads.
+  assert.equal(input.type, "string");
+  assert.equal(input.json_schema, undefined, "a string input carries no array schema");
   const feeding = oas.data_flow_connections.filter(
     (e) => e.destination_node.$component_ref === "write" && e.destination_input === "draftContextContextSlotBindings",
   );
   assert.deepEqual(feeding, [], "the loader wires this input; an edge here would be refused as a double wiring");
   assert.match(refs.write.data.user, /\{\{ draftContextContextSlotBindings \}\}/);
+});
+
+test("every slot's consumer port is a string, so a parent can hand the slot down (the loader's input is a string)", () => {
+  // The loader's parent-satisfied road creates `<slotId>ContextSlotBindings` on the flow and its
+  // start node as a STRING and draws an edge from it to every executable node that takes that
+  // input; a consumer that declares anything but a string would be a refused edge (string -> array).
+  for (const slot of slots) {
+    const title = `${slot.slotId}ContextSlotBindings`;
+    const takers = Object.entries(refs)
+      .filter(([, c]) => c?.component_type !== "Flow")
+      .flatMap(([id, c]) => (c?.inputs ?? []).filter((i) => i.title === title).map((i) => [id, i.type, i.json_schema]));
+    assert.ok(takers.length > 0, `no step takes ${title}: the slot has no consumer`);
+    for (const [id, type, schema] of takers) {
+      assert.equal(type, "string", `${id} takes ${title} as ${type}`);
+      assert.equal(schema, undefined, `${id} takes ${title} with an array schema`);
+    }
+  }
 });
 
 test("the two context pauses keep their order: brand voice first, then the idea context", () => {
