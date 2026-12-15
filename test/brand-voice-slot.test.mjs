@@ -181,6 +181,32 @@ test("every slot's consumer port is a string, so a parent can hand the slot down
   }
 });
 
+test("declares exactly these context slots, field for field", () => {
+  // The declaration is what core's loader reads to inject the context steps and what the host reads to
+  // draw them: `selectionMode` decides whether a person is asked or the run preselects (autonomous
+  // preselects, interactive waits), `resolutionMode`, the bounds and the accepted artifact types decide
+  // what the screen offers and how many picks it takes, and the order is the order the pauses run in.
+  // Written out literally, so a change of any field of either slot fails this test.
+  assert.deepEqual(slots, [
+    {
+      slotId: "brandVoice",
+      acceptedArtifactExtensions: ["@cinatra-ai/brand-voice-artifact"],
+      selectionMode: "interactive",
+      resolutionMode: "override",
+      minItems: 0,
+      maxItems: 1,
+    },
+    {
+      slotId: "draftContext",
+      acceptedArtifactExtensions: ["@cinatra-ai/blog-idea-artifact"],
+      selectionMode: "interactive",
+      resolutionMode: "accumulate",
+      minItems: 0,
+      maxItems: 5,
+    },
+  ]);
+});
+
 test("the two context pauses keep their order: brand voice first, then the idea context", () => {
   // The loader puts the injected context steps in front of the flow in the order the slots
   // are DECLARED (cinatra `docker/wayflow/context_subflow_injection.py`, `_inject_into_definition`:
