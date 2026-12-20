@@ -3,7 +3,7 @@
   "component_type": "Flow",
   "id": "blog-draft-writer-agent-flow",
   "name": "Blog Draft Writer Agent",
-  "description": "Stateless leaf agent that takes a BlogIdea (title, summary, outline) plus optional tone, length, audience, voice, referenceContent, and sources, and returns a polished markdown blog draft (title, excerpt, content, sourcesUsed) that the host persists as a @cinatra-ai/blog-post-artifact. No HITL. Single bridge invocation; no toolbox is declared, so platform default-toolbox injection applies. Caller chains web-research-agent upstream if research is needed.",
+  "description": "Stateless leaf agent that takes a BlogIdea (title, summary, outline) plus optional tone, length, audience, voice, referenceContent, and sources, and returns a polished markdown blog draft (title, excerpt, content, sourcesUsed) that the host persists as a @cinatra-ai/blog-post-artifact. No HITL. Single bridge invocation; an empty toolbox list (data.toolbox_ids) and an empty tool list (metadata.cinatra.tools), so the step is offered no tool. Caller chains web-research-agent upstream if research is needed.",
   "metadata": {
     "cinatra": {
       "type": "flow",
@@ -1281,8 +1281,9 @@
         "cinatra": {
           "riskClass": "read_only",
           "requiresApproval": false,
+          "tools": [],
           "packageName": "@cinatra-ai/blog-draft-writer-agent",
-          "description": "Single ApiNode \u2192 /api/llm-bridge. The agent's operating instructions are inline in data.system (no embedded skill bundle). Single bridge invocation; no toolbox is declared, so platform default-toolbox injection applies. Caller chains @cinatra-ai/web-research-agent upstream if research is needed."
+          "description": "Single ApiNode \u2192 /api/llm-bridge. The agent's operating instructions are inline in data.system (no embedded skill bundle). Single bridge invocation; an empty toolbox list (data.toolbox_ids) and an empty tool list (metadata.cinatra.tools), so the step is offered no tool. Caller chains @cinatra-ai/web-research-agent upstream if research is needed."
         }
       }
     },
